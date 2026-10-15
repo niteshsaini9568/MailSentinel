@@ -100,6 +100,19 @@
 .footer-bottom { margin-top: 64px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .footer-bottom > p { font-size: 13px; color: #9b9b9b; }
 .auth-shell { min-height: 100svh; display: flex; flex-direction: column; }
+.privacy-page { padding: 64px 24px; border-bottom: 1px dashed #66666633; }
+.privacy-page article { max-width: 800px; margin-inline: auto; overflow-wrap: anywhere; }
+.privacy-page h1 { margin-top: 16px; }
+.privacy-page .privacy-updated { font-size: 14px; margin-top: 20px; }
+.privacy-page section { margin-top: 36px; }
+.privacy-page h2 { font-size: 23px; font-weight: 500; letter-spacing: -.025em; margin-bottom: 12px; }
+.privacy-page p, .privacy-page li { color: #b3b3b3; font-size: 16px; line-height: 1.8; }
+.privacy-page p + p { margin-top: 16px; }
+.privacy-page ul { list-style: disc; padding-left: 24px; }
+.privacy-page li + li { margin-top: 12px; }
+.privacy-page strong { color: #ebebeb; font-weight: 500; }
+.privacy-page a { color: #ebebeb; text-decoration: underline; text-underline-offset: 4px; }
+.privacy-page code { font-size: .875em; }
 .auth-header { padding: 24px; display: flex; justify-content: space-between; align-items: center; }
 .auth-content { flex: 1; display: grid; place-items: center; padding: 64px 24px; }
 .auth-card { width: 100%; max-width: 420px; text-align: center; }

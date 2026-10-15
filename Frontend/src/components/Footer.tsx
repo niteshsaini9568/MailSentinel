@@ -5,7 +5,7 @@ const groups = [
   { title: 'Pages', links: [['/', 'Home'], ['/#features', 'Features'], ['/#how-it-works', 'How it works'], ['/#faq', 'FAQ']] },
   { title: 'Explore', links: [['/demo', 'PhishTrace demo'], ['/#features', 'Email classification'], ['/#features', 'Replies & drafts']] },
   { title: 'Workspace', links: [['/dashboard', 'Your dashboard'], ['/dashboard', 'Classification rules'], ['/dashboard', 'Account settings']] },
-  { title: 'Get started', links: [['/login', 'Connect Gmail'], ['/login', 'Sign in'], ['/#faq', 'Common questions']] },
+  { title: 'Get started', links: [['/login', 'Connect Gmail'], ['/login', 'Sign in'], ['/#faq', 'Common questions'], ['/privacy', 'Privacy policy']] },
 ]
 export default function Footer() {
   return <>

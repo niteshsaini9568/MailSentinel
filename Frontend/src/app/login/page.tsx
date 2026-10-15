@@ -30,6 +30,7 @@ export default function LoginPage() {
       <div className="auth-note space-y-3">
         <p>Google handles sign-in. MailSentinel uses the permissions you grant to read mail, apply labels, save drafts, and send configured replies. Your Google password is never requested by MailSentinel.</p>
         <p>PhishTrace is off by default. You can enable it in Settings after reviewing how bounded email content is processed by your selected model provider.</p>
+        <p>Classification sends bounded email content to your selected AI provider once you configure its API key. Read our <Link href="/privacy" className="underline underline-offset-4">Privacy policy</Link> for data use, storage, and deletion details before connecting Gmail.</p>
       </div>
     </section></div>
     <footer className="auth-footer">Your account. Your categories. Your response rules.</footer>
