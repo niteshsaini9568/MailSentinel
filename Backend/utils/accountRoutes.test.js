@@ -28,7 +28,7 @@ test('HTTP session, CSRF, account isolation, settings, retry and feedback', asyn
     const base = `http://127.0.0.1:${server.address().port}`;
     const login = await fetch(`${base}/test-login`); const cookie = login.headers.get('set-cookie').split(';')[0];
     async function request(path, method = 'GET', body, csrf = true, signedIn = true) {
-        return fetch(base + path, { method, headers: { ...(signedIn ? { Cookie: cookie } : {}), ...(csrf ? { 'X-CSRF-Token': 'test-csrf' } : {}), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        return fetch(base + path, { method, redirect: 'manual', headers: { ...(signedIn ? { Cookie: cookie } : {}), ...(csrf ? { 'X-CSRF-Token': 'test-csrf' } : {}), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
     }
     const queries = [];
     t.mock.method(User, 'findOne', async query => { queries.push(query); return { email: 'owner@example.org', isLoggedIn: true, accessToken: 'fixture-token', expiresAt: new Date(Date.now() + 3600000), phishTrace: { enabled: true, organisations: [] } }; });
@@ -45,7 +45,9 @@ test('HTTP session, CSRF, account isolation, settings, retry and feedback', asyn
     assert.equal((await request('/api/labels/owner@example.org')).status, 200);
     assert.equal((await request('/auth/status/victim@example.org')).status, 403);
     assert.equal((await request('/auth/session')).status, 200);
-    assert.equal((await request('/auth/google/callback?code=test&state=forged')).status, 400);
+    const invalidState = await request('/auth/google/callback?code=test&state=forged');
+    assert.equal(invalidState.status, 302);
+    assert.ok(invalidState.headers.get('location').endsWith('/auth-error?reason=state'));
     assert.equal((await request('/api/phishtrace/settings', 'PUT', { enabled: true, organisations: [] }, false)).status, 403);
     assert.equal((await request('/api/phishtrace/settings', 'PUT', { enabled: 'yes', organisations: [] })).status, 400);
     assert.equal((await request('/api/phishtrace/settings', 'PUT', { enabled: true, organisations: [] })).status, 200);

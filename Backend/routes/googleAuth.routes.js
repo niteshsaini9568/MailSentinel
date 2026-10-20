@@ -7,136 +7,103 @@ const User = require("../models/User.model");
 const { getValidAccessToken, createOAuthClient } = require("../utils/tokenManager");
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { requireAccount } = require('../middlewares/auth');
-const { checkpointKey, messageIdentity } = require('../utils/messageIdentity');
-const MessageCheckpoint = require('../models/MessageCheckpoint.model');
 
 require("dotenv").config();
 
 const googleRouter = express.Router();
 
-// Generate authorization URL with offline access and explicit consent prompt to fetch refresh token
+const frontendUrl = () => (process.env.FRONTEND_URL || "https://mail-sentinel.vercel.app").replace(/\/$/, "");
+const authError = (res, reason) => res.redirect(`${frontendUrl()}/auth-error?reason=${reason}`);
+const STATE_TTL = 10 * 60 * 1000;
+
+// Auth redirects and session responses must never be reused by a browser or proxy.
+googleRouter.use('/auth', (req, res, next) => {
+    res.set('Cache-Control', 'no-store, private');
+    next();
+});
+
 googleRouter.get("/auth/google", (req, res) => {
-    req.session.oauthState = randomBytes(32).toString('hex');
-    req.session.oauthStartedAt = Date.now();
+    const state = randomBytes(32).toString('hex');
+    const attempts = Object.entries(req.session.oauthAttempts || {})
+        .filter(([, attempt]) => Date.now() - attempt.startedAt < STATE_TTL).slice(-4);
+    req.session.oauthAttempts = Object.fromEntries([...attempts, [state, { startedAt: Date.now(), forceConsent: req.query.reconnect === '1' }]]);
     const authUrl = createOAuthClient().generateAuthUrl({
-        state: req.session.oauthState,
+        state,
         access_type: "offline",
-        prompt: "consent",
+        ...(req.query.reconnect === '1' ? { prompt: "consent" } : {}),
         scope: [
             "https://www.googleapis.com/auth/userinfo.email",
             "https://www.googleapis.com/auth/userinfo.profile",
-            "https://www.googleapis.com/auth/gmail.modify",
-            "https://www.googleapis.com/auth/gmail.readonly",
-            "https://www.googleapis.com/auth/gmail.compose"
+            "https://www.googleapis.com/auth/gmail.modify"
         ]
     });
-    req.session.save(err => err ? res.status(500).send('Could not start sign-in') : res.redirect(authUrl));
+    req.session.save(err => {
+        if (err) {
+            console.error('OAuth session could not be saved');
+            return authError(res, 'session');
+        }
+        res.redirect(authUrl);
+    });
 });
 
-// Take a snapshot of unread emails at first login and cache them to avoid processing old inbox history
-const saveExistingEmailsAsCheckpoint = async (email, token) => {
-    try {
-        console.log(`📸 Taking inbox snapshot for ${email}...`);
-        let allMessageIds = [];
-        let pageToken = null;
-        do {
-            const params = { q: "is:unread in:inbox", maxResults: 500 };
-            if (pageToken) params.pageToken = pageToken;
-            const response = await axios.get(
-                `https://gmail.googleapis.com/gmail/v1/users/${email}/messages`,
-                { params, headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` } }
-            );
-            const messages = response.data.messages || [];
-            allMessageIds.push(...messages.map(m => m.id));
-            pageToken = response.data.nextPageToken || null;
-        } while (pageToken);
-
-        if (allMessageIds.length === 0) {
-            console.log(`✅ Inbox clean for ${email}`);
-            return;
-        }
-
-        const pipeline = redisConnection.pipeline();
-        for (const id of allMessageIds) {
-            await MessageCheckpoint.updateOne({ _id: messageIdentity(email, id) }, { $setOnInsert: { userEmail: email, messageId: id, reason: 'skipped_history' } }, { upsert: true });
-            pipeline.set(checkpointKey(email, id), 'skipped_history', 'EX', 604800);
-        }
-        const results = await pipeline.exec();
-        if (results.some(([err]) => err)) throw new Error('Snapshot cache failed');
-        console.log(`✅ Snapshot done — ${allMessageIds.length} emails marked as seen in Redis cache`);
-    } catch (err) {
-        console.error("❌ Snapshot failed:", err.response?.data?.error?.message || err.message);
-        throw err;
-    }
-};
-
-// OAuth callback endpoint
 googleRouter.get("/auth/google/callback", async (req, res) => {
-    const { code } = req.query;
-    if (typeof code !== 'string' || !code) {
-        return res.status(400).send("Authorization code is missing");
-    }
-    const state = req.query.state;
-    const expected = req.session.oauthState;
-    if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state) || typeof expected !== 'string' || state.length !== expected.length || !timingSafeEqual(Buffer.from(state), Buffer.from(expected)) || Date.now() - req.session.oauthStartedAt > 600000) return res.status(400).send('Invalid or expired OAuth state');
-    delete req.session.oauthState;
-    delete req.session.oauthStartedAt;
-
+    const { code, state } = req.query;
+    const attempts = req.session.oauthAttempts || {};
+    const expected = typeof state === 'string' && /^[a-f0-9]{64}$/.test(state)
+        ? Object.keys(attempts).find(key => key.length === state.length && timingSafeEqual(Buffer.from(key), Buffer.from(state)))
+        : undefined;
+    if (!expected || Date.now() - attempts[expected].startedAt >= STATE_TTL) return authError(res, 'state');
+    const attempt = attempts[expected];
+    delete attempts[expected];
+    let stage = 'session';
     try {
         await new Promise((resolve, reject) => req.session.save(err => err ? reject(err) : resolve()));
+        if (req.query.error) return authError(res, 'denied');
+        if (typeof code !== 'string' || !code) return authError(res, 'code');
+        stage = 'token';
         const { tokens } = await createOAuthClient().getToken(code);
+        if (tokens.scope && !tokens.scope.split(' ').includes('https://www.googleapis.com/auth/gmail.modify')) {
+            return authError(res, 'permissions');
+        }
         const accessToken = tokens.access_token;
-
-        // Fetch user profile to identify user
+        stage = 'profile';
         const userInfoResponse = await axios.get(
             "https://www.googleapis.com/oauth2/v2/userinfo",
-            { headers: { Authorization: `Bearer ${accessToken}` } }
+            { timeout: 15000, headers: { Authorization: `Bearer ${accessToken}` } }
         );
-
-        const userEmail = userInfoResponse.data.email.toLowerCase();
-        console.log("✅ Logged in:", userEmail);
-
-        const expiresAt = new Date(tokens.expiry_date || (Date.now() + 3600 * 1000));
-
+        const userEmail = userInfoResponse.data.email;
+        if (typeof userEmail !== 'string' || !userInfoResponse.data.verified_email) {
+            throw new Error('Google did not return a verified email');
+        }
+        const email = userEmail.toLowerCase();
+        stage = 'database';
         const updateFields = {
             accessToken,
-            expiresAt,
+            expiresAt: new Date(tokens.expiry_date || (Date.now() + 3600 * 1000)),
             isLoggedIn: false
         };
-
-        if (tokens.refresh_token) {
-            updateFields.refreshToken = tokens.refresh_token;
+        if (tokens.refresh_token) updateFields.refreshToken = tokens.refresh_token;
+        const user = await User.findOneAndUpdate({ email }, updateFields, { upsert: true, new: true });
+        if (!user.refreshToken) {
+            // Google can omit a refresh token on repeat grants; request explicit consent once.
+            if (attempt.forceConsent) return authError(res, 'refresh');
+            return res.redirect('/auth/google?reconnect=1');
         }
-
-        // Upsert user into MongoDB
-        const user = await User.findOneAndUpdate(
-            { email: userEmail },
-            updateFields,
-            { upsert: true, new: true }
-        );
-
-        // Perform snapshot if first login
-        if (!user.hasSnapshotted) {
-            user.historySnapshotBefore = user.historySnapshotBefore || new Date();
-            await user.save();
-            await saveExistingEmailsAsCheckpoint(userEmail, accessToken);
-            user.hasSnapshotted = true;
-            await user.save();
-        } else {
-            console.log(`🔄 Returning user: ${userEmail} — token refreshed`);
-        }
+        // The worker already checks message dates; a cutoff avoids scanning the inbox during login.
+        user.historySnapshotBefore = user.historySnapshotBefore || user.createdAt || new Date();
+        user.hasSnapshotted = true;
         user.isLoggedIn = true;
         await user.save();
+        stage = 'session';
         await new Promise((resolve, reject) => req.session.regenerate(err => err ? reject(err) : resolve()));
-        req.session.email = userEmail;
+        req.session.email = email;
         req.session.csrfToken = randomBytes(32).toString('hex');
         await new Promise((resolve, reject) => req.session.save(err => err ? reject(err) : resolve()));
-
-        const cleanFrontendUrl = (process.env.FRONTEND_URL || "https://mail-sentinel.vercel.app").replace(/\/$/, "");
-        res.redirect(`${cleanFrontendUrl}/dashboard?email=${encodeURIComponent(userEmail)}`);
+        console.log(`Google sign-in completed for ${email}`);
+        res.redirect(`${frontendUrl()}/dashboard`);
     } catch (error) {
-        console.error("❌ Auth error:", error.message);
-        res.status(500).send("Failed to retrieve access token");
+        console.error(`OAuth failed at ${stage}:`, error.code || error.response?.status || error.name);
+        authError(res, stage);
     }
 });
 

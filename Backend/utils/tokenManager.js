@@ -5,7 +5,8 @@ require("dotenv").config();
 const createOAuthClient = () => new OAuth2Client({
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    redirectUri: process.env.GOOGLE_REDIRECT_URI
+    redirectUri: process.env.GOOGLE_REDIRECT_URI,
+    transporterOptions: { timeout: 15000 }
 });
 
 /**

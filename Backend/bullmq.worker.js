@@ -15,6 +15,7 @@ const { processIncomingEmail } = require('./utils/processIncomingEmail');
 const { assessEmail } = require('./utils/phishTrace');
 const { messageIdentity, checkpointKey } = require('./utils/messageIdentity');
 const MessageCheckpoint = require('./models/MessageCheckpoint.model');
+const { incomingMailQuery } = require('./utils/incomingMailQuery');
 const MAX_EMAILS_PER_POLL = 3;
 const POLL_INTERVAL_MS = 10000;
 
@@ -45,7 +46,7 @@ const pollForNewEmails = async () => {
                 const res = await axios.get(
                     `https://gmail.googleapis.com/gmail/v1/users/${email}/messages`,
                     {
-                        params: { q: "is:unread in:inbox", maxResults: MAX_EMAILS_PER_POLL },
+                        params: { q: incomingMailQuery(user), maxResults: MAX_EMAILS_PER_POLL },
                         headers: { Authorization: `Bearer ${token}` },
                     }
                 );

@@ -29,6 +29,15 @@
   ],
   "headers": [
     {
+      "source": "/auth/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, private"
+        }
+      ]
+    },
+    {
       "source": "/api/:path*",
       "headers": [
         {
