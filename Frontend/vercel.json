@@ -4,27 +4,27 @@
   "rewrites": [
     {
       "source": "/auth/:path*",
-      "destination": "https://mail-sentinel-backend.onrender.com/auth/:path*"
+      "destination": "https://mailsentinel.onrender.com/auth/:path*"
     },
     {
       "source": "/api/mail/:path*",
-      "destination": "https://mail-sentinel-backend.onrender.com/api/mail/:path*"
+      "destination": "https://mailsentinel.onrender.com/api/mail/:path*"
     },
     {
       "source": "/api/labels/:path*",
-      "destination": "https://mail-sentinel-backend.onrender.com/api/labels/:path*"
+      "destination": "https://mailsentinel.onrender.com/api/labels/:path*"
     },
     {
       "source": "/mail/:path*",
-      "destination": "https://mail-sentinel-backend.onrender.com/mail/:path*"
+      "destination": "https://mailsentinel.onrender.com/mail/:path*"
     },
     {
       "source": "/all-mails/:path*",
-      "destination": "https://mail-sentinel-backend.onrender.com/all-mails/:path*"
+      "destination": "https://mailsentinel.onrender.com/all-mails/:path*"
     },
     {
       "source": "/api/phishtrace/:path*",
-      "destination": "https://mail-sentinel-backend.onrender.com/api/phishtrace/:path*"
+      "destination": "https://mailsentinel.onrender.com/api/phishtrace/:path*"
     }
   ],
   "headers": [
