@@ -196,6 +196,8 @@
 .dashboard-title p { font-size: 13px; }
 .dashboard-shell .button { min-height: 34px; padding: 8px 12px; font-size: 12px; border-radius: 6px; }
 .dashboard-shell .button-secondary { background: #202020; border-color: #343434; }
+.dashboard-shell .button-danger { background: #dc2626; border-color: #dc2626; color: #fff; font-weight: 700; }
+.dashboard-shell .button-danger:hover { background: #b91c1c; border-color: #b91c1c; }
 .dashboard-shell .app-panel { background: #171717; border: 1px solid #2e2e2e; border-radius: 10px; padding: 20px; }
 .dashboard-shell .app-panel h2 { font-size: 16px; font-weight: 500; }
 .dashboard-shell .stat-grid { gap: 14px; border: 0; margin-bottom: 20px; }

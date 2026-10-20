@@ -111,12 +111,14 @@ export function PhishTraceSettings({ notify }: { notify: Notify }) {
       <label className="block text-sm">Aliases (comma separated)<input className={input} value={aliases} onChange={e => setAliases(e.target.value)} /></label>
       <label className="block text-sm">Approved domains (comma separated, e.g. college.edu)<input className={input} value={domains} onChange={e => setDomains(e.target.value)} /></label>
       <label className="flex gap-3 text-sm"><input type="checkbox" checked={subdomains} onChange={e => setSubdomains(e.target.checked)} />Also trust subdomains of these domains</label>
-      <button type="button" className="rounded border border-zinc-600 px-4 py-2" onClick={() => {
+      <div className="button-row">
+      <button type="button" className="button button-secondary button-small" onClick={() => {
         if (!name.trim() || !domains.trim()) { notify('Enter an organisation name and approved domains', 'error'); return }
         setOrganisations(v => [...v, { id: crypto.randomUUID(), name: name.trim(), aliases: aliases.split(',').map(v => v.trim()).filter(Boolean), domains: domains.split(',').map(v => ({ domain: v.trim(), allowSubdomains: subdomains })) }])
         setName(''); setAliases(''); setDomains(''); notify('Organisation added locally. Save settings to apply.', 'info')
       }}>Add organisation</button>
+      <button disabled={!loaded || busy} onClick={save} className="button button-primary button-small disabled:opacity-50">{busy ? 'Saving…' : 'Save PhishTrace settings'}</button>
+      </div>
     </fieldset>
-    <button disabled={!loaded || busy} onClick={save} className="rounded-md bg-zinc-100 !text-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save PhishTrace settings'}</button>
   </section>
 }
