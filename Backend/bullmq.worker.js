@@ -16,6 +16,7 @@ const { assessEmail } = require('./utils/phishTrace');
 const { messageIdentity, checkpointKey } = require('./utils/messageIdentity');
 const MessageCheckpoint = require('./models/MessageCheckpoint.model');
 const { incomingMailQuery } = require('./utils/incomingMailQuery');
+const { createReply } = require('./utils/createReply');
 const MAX_EMAILS_PER_POLL = 3;
 const POLL_INTERVAL_MS = 10000;
 
@@ -140,16 +141,6 @@ const markAsRead = async (email, token, messageId) => {
     }
 };
 
-const buildReplyHtml = (label) => `
-<div style="background:#f8f9fa;padding:28px;border-radius:12px;text-align:center;
-            font-family:Arial,sans-serif;max-width:520px;margin:0 auto;
-            border-left:4px solid ${label.color};">
-  <h3 style="margin:0 0 10px;color:#222;">${label.name}</h3>
-  <p style="color:#555;line-height:1.7;margin:0 0 16px;">${label.replyText}</p>
-  <span style="background:${label.color};color:#fff;padding:4px 14px;
-               border-radius:20px;font-size:13px;">${label.name}</span>
-</div>`;
-
 const sendReply = async (email, token, data, htmlContent) => {
     try {
         const raw = [
@@ -204,7 +195,7 @@ const classifyEmail = async (userEmail, emailContext) => {
         enhancedPrompt: "Emails that don't clearly fit any category, need clarification, or are general inquiries.",
         color: "#0891b2",
         autoReply: true,
-        replyText: "Thank you for your email. We will review it and get back to you shortly.",
+        replyText: "",
     };
 
     const client = await accountClient(userEmail);
@@ -243,9 +234,9 @@ const parseMail = async ({ from, id }) => {
         assess: (mail, settings) => assessEmail(mail, settings, { account: email }), classify: classifyEmail,
         act: async (account, messageId, mail, label) => {
             await applyGmailLabel(account, token, messageId, label.name);
-            const payload = { from: account, to: mail.from, subject: mail.subject.replace(/[\r\n]/g, ' '), label: label.name };
-            if (label.autoReply) await sendReply(account, token, payload, buildReplyHtml(label));
-            else await saveToDraft(account, token, payload, buildReplyHtml(label));
+            const reply = await createReply(await accountClient(account), account, mail, label);
+            if (label.autoReply) await sendReply(account, token, reply, reply.html);
+            else await saveToDraft(account, token, reply, reply.html);
             await markAsRead(account, token, messageId);
         },
     });

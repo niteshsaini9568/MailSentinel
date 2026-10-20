@@ -39,7 +39,7 @@ async function processIncomingEmail(email, id, deps) {
             actionResult = { autoReplied: !!label.autoReply, savedToDraft: !label.autoReply, processingState: 'complete' };
         } catch {
             // shortcut: uncertain Gmail actions are not replayed; add provider reconciliation before enabling action retries.
-            actionResult = { processingState: 'failed', actionError: 'Mailbox action failed; automatic replay suppressed' };
+            actionResult = { processingState: 'failed', actionError: 'Reply generation or mailbox action failed; automatic replay suppressed' };
         }
     } else actionResult = { processingState: 'failed', actionError: 'Sender unavailable; no reply attempted' };
     await logs.updateOne({ _id: record._id }, { $set: actionResult });

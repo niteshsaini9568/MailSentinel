@@ -240,10 +240,10 @@ function AddLabelForm({ email, onCreated, onCancel, notify }: {
 
         {/* Reply text */}
         <div className="mb-5">
-          <p className="text-[10px] font-medium uppercase tracking-widest text-zinc-500 mb-2">Reply message</p>
-          <textarea aria-label="Reply message" className={inputCls} value={replyText}
+          <p className="text-[10px] font-medium uppercase tracking-widest text-zinc-500 mb-2">Reply guidance (optional)</p>
+          <textarea aria-label="Reply guidance" className={inputCls} value={replyText}
             onChange={e => setReplyText(e.target.value)} rows={2}
-            placeholder="Type response, e.g. Thanks for your message! Our sales agent will reach out in 2 hours."
+            placeholder="Your selected model writes the reply. Add guidance, e.g. use a friendly tone and ask for missing details."
             style={{ resize: 'none' }} />
         </div>
 
@@ -252,12 +252,12 @@ function AddLabelForm({ email, onCreated, onCancel, notify }: {
           bg-zinc-950 border border-zinc-900">
           <div>
             <p className="text-[12.5px] font-medium text-zinc-200 mb-0.5">
-              {autoReply ? 'Send Auto-Response Instantly' : 'Save draft template to Gmail'}
+              {autoReply ? 'Send AI-generated reply' : 'Save AI-generated draft to Gmail'}
             </p>
             <p className="text-[11px] text-zinc-500 font-medium">
               {autoReply
-                ? 'Responses will be sent to the user immediately on incoming matches'
-                : 'Responses will save silently in your drafts folder for review'}
+                ? 'Your selected model writes a reply and sends it to the original sender'
+                : 'Your selected model writes a reply and saves it in Gmail drafts for review'}
             </p>
           </div>
           <Toggle checked={autoReply} onChange={setAutoReply} />

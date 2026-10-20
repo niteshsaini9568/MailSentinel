@@ -161,7 +161,7 @@ Output ONLY the classification rule, nothing else. No preamble, no explanation.`
             enhancedPrompt,
             color: color || "#2563eb",
             autoReply: autoReply !== false,
-            replyText: replyText || `Thank you for your email. We have categorized it as "${name}" and will respond accordingly.`,
+            replyText: replyText || "",
             gmailLabelId
         });
 
