@@ -25,6 +25,10 @@
     {
       "source": "/api/phishtrace/:path*",
       "destination": "https://mailsentinel.onrender.com/api/phishtrace/:path*"
+    },
+    {
+      "source": "/api/model-providers/:path*",
+      "destination": "https://mailsentinel.onrender.com/api/model-providers/:path*"
     }
   ],
   "headers": [
