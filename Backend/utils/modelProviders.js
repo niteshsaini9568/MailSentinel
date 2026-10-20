@@ -46,14 +46,19 @@ function decryptKey(value, email, provider) {
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8');
 }
 async function providerStatus(email) {
-    const [user, records] = await Promise.all([User.findOne({ email }), ModelProvider.find({ email }).select('provider')]);
+    const [user, records] = await Promise.all([User.findOne({ email }), ModelProvider.find({ email }).select('provider updatedAt')]);
     if (!user) throw Object.assign(new Error('Account not found'), { status: 404 });
-    return { activeProvider: user.activeModelProvider || 'groq', providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, name: p.name, model: p.model, configured: records.some(r => r.provider === id) })) };
+    records.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    const activeProvider = records.some(r => r.provider === user.activeModelProvider)
+        ? user.activeModelProvider : records[0]?.provider || null;
+    if ((user.activeModelProvider || null) !== activeProvider) {
+        await User.updateOne({ email }, { $set: { activeModelProvider: activeProvider } });
+    }
+    return { activeProvider, providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, name: p.name, model: p.model, configured: records.some(r => r.provider === id) })) };
 }
 async function accountClient(email) {
-    const user = await User.findOne({ email });
-    if (!user) throw Object.assign(new Error('Account not found'), { status: 404 });
-    const provider = user?.activeModelProvider || 'groq';
+    const { activeProvider: provider } = await providerStatus(email);
+    if (!provider) throw Object.assign(new Error('Add an API key in Model providers to enable AI processing'), { status: 409 });
     const config = PROVIDERS[provider];
     const record = await ModelProvider.findOne({ email, provider }).select('+encryptedKey');
     if (!config || !record) throw Object.assign(new Error('Add an API key for your selected model provider in the dashboard'), { status: 409 });

@@ -1,7 +1,7 @@
 const { Worker, Queue } = require("bullmq");
 const { redisConnection } = require("./middlewares/redisMiddlewares");
 const axios = require("axios");
-const { accountClient } = require("./utils/modelProviders");
+const { accountClient, providerStatus } = require("./utils/modelProviders");
 const User = require("./models/User.model");
 const CustomLabel = require("./models/CustomLabel.model");
 const EmailLog = require("./models/EmailLog.model");
@@ -32,7 +32,7 @@ const pollForNewEmails = async () => {
 
         for (const user of loggedInUsers) {
             const email = user.email;
-            if (!await require('./models/ModelProvider.model').exists({ email, provider: user.activeModelProvider || 'groq' })) continue;
+            if (!(await providerStatus(email)).activeProvider) continue;
             let token;
             try {
                 token = await getValidAccessToken(email);

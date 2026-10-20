@@ -6,7 +6,7 @@ process.env.PROVIDER_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
 const User = require('../models/User.model');
 const ModelProvider = require('../models/ModelProvider.model');
 const axios = require('axios');
-const { encryptKey, decryptKey, accountClient, PROVIDERS } = require('./modelProviders');
+const { encryptKey, decryptKey, accountClient, providerStatus, PROVIDERS } = require('./modelProviders');
 const { modelProvidersRouter } = require('../routes/modelProviders.routes');
 
 test('encrypted API keys bind to the account and provider and detect tampering', () => {
@@ -53,21 +53,50 @@ test('provider routes enforce sessions, CSRF, account ownership, validation and 
     const data = await saved.json();
     assert.equal(data.providers.length, 3);
     assert.equal(data.providers.find(p => p.id === 'openai').configured, true);
+    assert.equal(data.activeProvider, 'openai');
+    assert.equal(activeModelProvider, 'openai');
     assert.ok(!JSON.stringify(data).includes('secret-api-key'));
     assert.ok(!JSON.stringify(data).includes('encryptedKey'));
     assert.equal(decryptKey(records.get('openai'), 'owner@example.org', 'openai'), 'secret-api-key');
+    const secondKey = await request('/gemini', 'PUT', { apiKey: 'second-secret-key' });
+    assert.equal((await secondKey.json()).activeProvider, 'gemini');
+    assert.equal(activeModelProvider, 'gemini');
     assert.equal((await request('/openai/select', 'POST')).status, 200);
     assert.equal(activeModelProvider, 'openai');
     assert.equal((await request('/openai', 'DELETE')).status, 200);
-    assert.equal(activeModelProvider, 'openai');
+    assert.equal(activeModelProvider, 'gemini');
+    assert.equal((await request('/gemini', 'DELETE')).status, 200);
+    assert.equal(activeModelProvider, null);
     assert.equal(records.size, 0);
     assert.ok(queries.every(q => q.email === 'owner@example.org'));
+});
+
+test('saved keys repair stale defaults and accounts without keys have no default provider', async t => {
+    assert.equal(new User().activeModelProvider, null);
+    let activeModelProvider = 'groq';
+    let records = [{ provider: 'openai', updatedAt: new Date('2026-01-01') }];
+    t.mock.method(User, 'findOne', async () => ({ activeModelProvider }));
+    t.mock.method(User, 'updateOne', async (q, u) => { activeModelProvider = u.$set.activeModelProvider; });
+    t.mock.method(ModelProvider, 'find', () => ({ select: async () => [...records] }));
+    assert.equal((await providerStatus('owner@example.org')).activeProvider, 'openai');
+    assert.equal(activeModelProvider, 'openai');
+    records.push({ provider: 'gemini', updatedAt: new Date('2026-02-01') });
+    assert.equal((await providerStatus('owner@example.org')).activeProvider, 'openai');
+    activeModelProvider = 'groq';
+    assert.equal((await providerStatus('owner@example.org')).activeProvider, 'gemini');
+    assert.equal(activeModelProvider, 'gemini');
+    records = [];
+    assert.equal((await providerStatus('owner@example.org')).activeProvider, null);
+    assert.equal(activeModelProvider, null);
+    await assert.rejects(accountClient('owner@example.org'), /Add an API key/);
 });
 
 test('all three adapters use the selected model, sanitize errors and never fall back', async t => {
     let selected = 'openai', available = true;
     const calls = [];
     t.mock.method(User, 'findOne', async () => ({ activeModelProvider: selected }));
+    t.mock.method(User, 'updateOne', async () => {});
+    t.mock.method(ModelProvider, 'find', () => ({ select: async () => available ? [{ provider: selected }] : [] }));
     t.mock.method(ModelProvider, 'findOne', q => ({ select: async () => available ? { encryptedKey: encryptKey('private-test-key', q.email, q.provider) } : null }));
     t.mock.method(axios, 'post', async (url, body, options) => { calls.push({ url, body, options }); return { data: { model: body.model, choices: [{ finish_reason: 'stop', message: { content: 'OK' } }] } }; });
     for (selected of Object.keys(PROVIDERS)) {

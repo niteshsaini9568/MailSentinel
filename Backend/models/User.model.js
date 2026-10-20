@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 
 const UserSchema = new mongoose.Schema({
-    activeModelProvider: { type: String, enum: ['openai', 'gemini', 'groq'], default: 'groq' },
+    activeModelProvider: { type: String, enum: ['openai', 'gemini', 'groq', null], default: null },
     phishTrace: {
         enabled: { type: Boolean, default: false },
         organisations: { type: [{
