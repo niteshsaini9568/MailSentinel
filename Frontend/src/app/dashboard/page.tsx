@@ -371,13 +371,13 @@ export default function DashboardPage() {
   }, [authChecked, email, pollActive, loadEmails, loadLabels])
 
   const handleDeleteLabel = async (id: string) => {
-    if (!email || !confirm('Delete this classification rule?')) return
+    if (!email || !confirm('Delete this rule and its linked Gmail label? Your emails will remain.')) return
     setDeletingId(id)
     try {
       const res = await apiFetch(`${API_BASE}/api/labels/${encodeURIComponent(email)}/${id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error()
-      addToast('Classification label deleted'); await loadLabels()
-    } catch { addToast('Failed to delete label', 'error') }
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed to delete label')
+      addToast('Rule and linked Gmail label deleted'); await loadLabels()
+    } catch (err) { addToast(err instanceof Error ? err.message : 'Failed to delete label', 'error') }
     finally { setDeletingId(null) }
   }
 
@@ -471,8 +471,8 @@ export default function DashboardPage() {
             <section className="app-panel"><div className="flex items-center gap-3 mb-4"><ShieldCheck size={20} strokeWidth={1.5} /><h2 className="text-xl font-normal tracking-tight">Connected account</h2></div><p className="text-sm text-muted-foreground break-all">{email}</p><p className="text-sm text-muted-foreground mt-3">Sign out to end this session and stop polling this account.</p><button className="button button-danger button-small mt-5" onClick={handleLogout}><LogOut size={14} />Sign out</button></section>
             <PhishTraceSettings notify={addToast} />
             <section className="app-panel"><h2 className="text-xl font-normal tracking-tight mb-4">Inbox feed</h2><Toggle checked={pollActive} onChange={setPollActive} label="Auto-refresh the dashboard every 15 seconds" /><p className="text-sm text-muted-foreground mt-3">This controls dashboard refresh only. Backend processing continues while the account is connected.</p></section>
-            <section className="app-panel"><h2 className="text-xl font-normal tracking-tight mb-3">Classification rules</h2><p className="text-sm text-muted-foreground">Remove all rules from MailSentinel. Gmail labels and your processed email log are retained.</p><button className="button button-secondary mt-5 !text-rose-300" disabled={!labels.length} onClick={async () => {
-              if (!email || !confirm('Delete all classification rules from MailSentinel? Gmail labels will remain.')) return
+            <section className="app-panel"><h2 className="text-xl font-normal tracking-tight mb-3">Classification rules</h2><p className="text-sm text-muted-foreground">Remove all rules and their linked Gmail labels. Your emails and processed email log are retained.</p><button className="button button-secondary mt-5 !text-rose-300" disabled={!labels.length} onClick={async () => {
+              if (!email || !confirm('Delete all classification rules and their linked Gmail labels? Your emails will remain.')) return
               try {
                 for (const label of labels) { const res = await apiFetch(`${API_BASE}/api/labels/${encodeURIComponent(email)}/${label.id}`, { method: 'DELETE' }); if (!res.ok) throw new Error() }
                 await loadLabels(); addToast('All classification rules removed')

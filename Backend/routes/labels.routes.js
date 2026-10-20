@@ -180,11 +180,26 @@ Output ONLY the classification rule, nothing else. No preamble, no explanation.`
 labelsRouter.delete("/:email/:labelId", async (req, res) => {
     try {
         const { email, labelId } = req.params;
-        const deleted = await CustomLabel.findOneAndDelete({ userEmail: email.toLowerCase(), _id: labelId });
-        if (!deleted) {
+        const query = { userEmail: email.toLowerCase(), _id: labelId };
+        const label = await CustomLabel.findOne(query);
+        if (!label) {
             return res.status(404).json({ error: "Label not found" });
         }
-        res.status(200).json({ message: "Label deleted" });
+        if (label.gmailLabelId) {
+            const token = await getValidAccessToken(query.userEmail);
+            try {
+                await axios.delete(
+                    `https://gmail.googleapis.com/gmail/v1/users/${encodeURIComponent(query.userEmail)}/labels/${encodeURIComponent(label.gmailLabelId)}`,
+                    { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 }
+                );
+            } catch (err) {
+                if (err.response?.status !== 404) {
+                    return res.status(502).json({ error: 'Could not delete the Gmail label. The rule was kept so you can retry.' });
+                }
+            }
+        }
+        await CustomLabel.findOneAndDelete(query);
+        res.status(200).json({ message: "Rule and linked Gmail label deleted" });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
