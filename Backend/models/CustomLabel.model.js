@@ -25,7 +25,7 @@ const CustomLabelSchema = new mongoose.Schema({
     },
     autoReply: {
         type: Boolean,
-        default: true
+        default: false
     },
     replyText: {
         type: String

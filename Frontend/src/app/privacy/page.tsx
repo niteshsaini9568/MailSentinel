@@ -63,7 +63,7 @@ export default function PrivacyPage() {
           <ul>
             <li><strong>Google:</strong> sign-in, Gmail retrieval, and the mailbox actions you authorise.</li>
             <li><strong>Your selected AI provider:</strong> the processing described above.</li>
-            <li><strong>Infrastructure providers:</strong> Vercel serves the hosted frontend, Render hosts the deployed backend, and the configured MongoDB and Redis services store application records, sessions, and queued jobs. These services process the information needed for their roles. A locally operated installation uses the infrastructure configured by its operator.</li>
+            <li><strong>Infrastructure providers:</strong> Vercel hosts the frontend and backend, and the configured MongoDB service stores application records and sessions. These services process the information needed for their roles. A locally operated installation uses the infrastructure configured by its operator.</li>
             <li><strong>Email recipients:</strong> configured replies are delivered through Gmail to their recipients, who receive the reply content and normal email headers.</li>
             <li><strong>Legal and security needs:</strong> disclosure when required by applicable law or necessary to investigate abuse, protect security, or protect users&apos; rights, consistent with Google&apos;s applicable user-data requirements.</li>
           </ul>
@@ -73,7 +73,7 @@ export default function PrivacyPage() {
 
         <section aria-labelledby="storage">
           <h2 id="storage">6. Storage and security</h2>
-          <p>Account records, Google OAuth tokens, settings, encrypted provider API keys, processing logs, and assessment evidence are stored in the backend database. Redis holds sessions, queued work, and temporary processing markers. Message content is fetched for processing; stored snippets and assessment quotes can retain portions of that content. Application and hosting diagnostics may also contain account or message metadata.</p>
+          <p>Account records, Google OAuth tokens, settings, encrypted provider API keys, processing logs, and assessment evidence are stored in the backend database. The database also holds sessions and markers recording which messages were skipped as inbox history or automated mail. Message content is fetched for processing; stored snippets and assessment quotes can retain portions of that content. Application and hosting diagnostics may also contain account or message metadata.</p>
           <p>Provider API keys are encrypted on the backend using AES-256-GCM. Account routes use session authentication and ownership checks, with CSRF protection for protected changes. The deployed service uses HTTPS; a local development installation can use HTTP on localhost. These safeguards do not mean every stored field is encrypted or that the service provides end-to-end encryption.</p>
           <p>Infrastructure and AI providers may process data outside your country. Processing locations depend on the deployment and provider account configuration. No storage or transmission system can be guaranteed completely secure.</p>
         </section>
@@ -81,7 +81,7 @@ export default function PrivacyPage() {
         <section aria-labelledby="retention">
           <h2 id="retention">7. Data retention</h2>
           <p>Account information, OAuth tokens, settings, processing history, assessment evidence, feedback, and persistent duplicate-processing checkpoints currently have no scheduled automatic deletion period. They remain stored until removed by the operator, including in response to a verified deletion request. Signing out or revoking Google access does not automatically delete those records.</p>
-          <p>Session cookies have a configured lifetime of one day, and temporary Redis processing markers expire after seven days. Signing out destroys the current session. Successfully completed background jobs are removed from the queue; failed jobs can remain for diagnosis. Removing a provider key in the dashboard deletes its saved application record.</p>
+          <p>Session cookies have a configured lifetime of one day; expired sessions are removed from the database automatically. Signing out destroys the current session. Removing a provider key in the dashboard deletes its saved application record.</p>
           <p>Infrastructure logs, backups, and information already sent to an AI provider follow the relevant provider&apos;s retention configuration and policies. They may persist after deletion from the active application database. Contact us for information about a particular deletion request; we do not claim a fixed backup deletion deadline.</p>
         </section>
 
@@ -94,7 +94,7 @@ export default function PrivacyPage() {
             <li><strong>Request access, correction, or deletion:</strong> email <a href="mailto:itsniteshsaini6376@gmail.com?subject=MailSentinel%20data%20request">itsniteshsaini6376@gmail.com</a> from your connected Google address, specifying your request. We may verify account ownership before acting. There is currently no self-service account deletion button.</li>
           </ul>
           <p>A verified account deletion request covers your application account record and OAuth tokens, saved provider keys, custom categories and settings, email processing logs, PhishTrace evidence and feedback, and associated processing checkpoints and queued work under our control. Any legally required retention or provider backup limitations will be explained when handling your request.</p>
-          <p>Deleting MailSentinel records does not delete your Gmail messages or undo labels, sent replies, or drafts already created in Gmail. Manage those in Gmail. For a locally operated installation, contact that installation&apos;s operator to remove its database, Redis records, logs, and backups; the hosted-service developer cannot delete files on another operator&apos;s computer.</p>
+          <p>Deleting MailSentinel records does not delete your Gmail messages or undo labels, sent replies, or drafts already created in Gmail. Manage those in Gmail. For a locally operated installation, contact that installation&apos;s operator to remove its database, logs, and backups; the hosted-service developer cannot delete files on another operator&apos;s computer.</p>
         </section>
 
         <section aria-labelledby="cookies">

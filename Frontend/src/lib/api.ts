@@ -1,28 +1,8 @@
 // ─── Backend connection ────────────────────────────────────────────────────
-// Where the frontend finds the Express backend. Resolution order:
-//
-//   1. NEXT_PUBLIC_API_BASE: an explicit absolute origin always wins. Set it
-//      in .env.local for dev, or in vercel.json / the Vercel dashboard to talk
-//      to the backend cross-origin (the backend's CORS allowlist must contain
-//      this frontend's origin).
-//   2. Production with no env set: the empty string, i.e. same-origin
-//      relative requests. The `rewrites` in vercel.json proxy /api, /auth,
-//      /mail and /all-mails through to the backend, so no CORS is involved and
-//      cookies stay first-party.
-//   3. Local dev fallback: the port index.js listens on.
-//
-// NEXT_PUBLIC_* values are inlined at build time, so a change needs a rebuild.
-// Resolution is deliberately independent of `window` to keep the value
-// identical on the server and the client (no hydration mismatch).
-
-const EXPLICIT_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? '').trim().replace(/\/+$/, '')
-
-export const API_BASE: string =
-  EXPLICIT_BASE ||
-  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:2002')
-
-// Human-readable form for the settings panel, where '' would render blank.
-export const API_BASE_LABEL: string = API_BASE || 'Same origin (proxied to backend)'
+// Requests go to this app's own origin; next.config.ts proxies /auth and /api to the backend
+// (BACKEND_URL). NEXT_PUBLIC_API_BASE can still point at a backend directly (needs CORS and
+// CROSS_SITE_COOKIES=true on the backend), but the proxy is the supported setup.
+export const API_BASE: string = (process.env.NEXT_PUBLIC_API_BASE ?? '').trim().replace(/\/+$/, '')
 
 // Join the base with a path, tolerating a missing or present leading slash.
 export function apiUrl(path: string): string {

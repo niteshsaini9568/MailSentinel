@@ -9,7 +9,9 @@ const UserSchema = new mongoose.Schema({
             domains: [{ _id: false, domain: String, allowSubdomains: Boolean }],
         }], default: [] },
     },
-    historySnapshotBefore: Date,
+    processMailAfter: Date,
+    phishTraceRetryAt: Date,
+    gmailWatchExpiresAt: Date,
     email: {
         type: String,
         required: true,

@@ -8,7 +8,9 @@ const ModelProvider = require('../models/ModelProvider.model');
 const PROVIDERS = {
     openai: { name: 'ChatGPT', model: 'gpt-4.1-mini', url: 'https://api.openai.com/v1/chat/completions' },
     gemini: { name: 'Gemini', model: 'gemini-2.5-flash', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
-    groq: { name: 'Groq', model: 'llama-3.3-70b-versatile', url: 'https://api.groq.com/openai/v1/chat/completions' },
+    // llama-3.3-70b-versatile was shut down on 2026-08-16. gpt-oss reasons before answering and that
+    // counts against max_tokens, so small caps (e.g. 30 for classification) are raised to minTokens.
+    groq: { name: 'Groq', model: 'openai/gpt-oss-120b', url: 'https://api.groq.com/openai/v1/chat/completions', params: { reasoning_effort: 'low' }, minTokens: 1024 },
 };
 let masterKey;
 function encryptionKey() {
@@ -65,13 +67,16 @@ async function accountClient(email) {
     const key = decryptKey(record.encryptedKey, email, provider);
     return { provider, model: config.model, chat: { completions: { create: async (params, options = {}) => {
         try {
-            const { data } = await axios.post(config.url, { ...params, model: config.model }, {
+            const body = { ...params, ...config.params, model: config.model };
+            if (config.minTokens && body.max_tokens) body.max_tokens = Math.max(body.max_tokens, config.minTokens);
+            const { data } = await axios.post(config.url, body, {
                 headers: { Authorization: `Bearer ${key}` }, timeout: options.timeout || 20000, signal: options.signal,
             });
             if (!data.choices?.[0]?.message?.content) throw new Error('Empty response');
             return data;
         } catch (err) {
             const status = err.response?.status;
+            console.error(`${provider} request failed:`, status || err.code || err.message, String(err.response?.data?.error?.message || '').slice(0, 300));
             const message = status === 401 || status === 403 ? 'Provider rejected your API key. Update it in Model providers.'
                 : status === 429 ? 'Provider quota or rate limit reached. Check your provider account.' : 'Model provider request failed. Please retry later.';
             throw Object.assign(new Error(message), { status: status || 502 });

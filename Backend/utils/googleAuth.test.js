@@ -4,8 +4,6 @@ const express = require('express');
 const session = require('express-session');
 const { OAuth2Client } = require('google-auth-library');
 const axios = require('axios');
-const redisPath = require.resolve('../middlewares/redisMiddlewares');
-require.cache[redisPath] = { id: redisPath, filename: redisPath, loaded: true, exports: { redisConnection: {} } };
 process.env.GOOGLE_CLIENT_ID = 'fixture-client';
 process.env.GOOGLE_REDIRECT_URI = 'https://app.example.org/auth/google/callback';
 process.env.FRONTEND_URL = 'https://app.example.org';
@@ -37,7 +35,8 @@ async function setup(t) {
         assert.match(res.headers.get('cache-control'), /no-store/);
         return new URL(res.headers.get('location')).searchParams;
     }
-    const user = { createdAt: new Date(), refreshToken: 'fixture-refresh', async save() {} };
+    const monthAgo = new Date(Date.now() - 30 * 86400000);
+    const user = { createdAt: monthAgo, processMailAfter: monthAgo, refreshToken: 'fixture-refresh', async save() {} };
     const token = t.mock.method(OAuth2Client.prototype, 'getToken', async () => ({ tokens: {
         access_token: 'fixture-access', refresh_token: 'fixture-refresh', scope: 'https://www.googleapis.com/auth/gmail.modify'
     } }));
@@ -60,11 +59,13 @@ test('sign-in completes without an inbox scan and establishes a new session', as
     assert.equal(params.get('prompt'), null);
     assert.equal(params.get('access_type'), 'offline');
     assert.equal(params.get('scope').includes('gmail.readonly'), false);
+    const before = Date.now();
     const res = await request(`/auth/google/callback?code=fixture&state=${params.get('state')}`);
     assert.equal(res.headers.get('location'), 'https://app.example.org/dashboard');
     assert.equal(user.hasSnapshotted, true);
     assert.equal(user.isLoggedIn, true);
-    assert.equal(user.historySnapshotBefore, user.createdAt);
+    // Regression: a returning (month-old) account must not treat its whole backlog as new mail.
+    assert.ok(user.processMailAfter.getTime() >= before, 'cutoff resets to the moment of sign-in');
     assert.ok(res.headers.get('set-cookie'));
     assert.equal((await (await request('/auth/session')).json()).email, 'owner@example.org');
     assert.equal(token.mock.callCount(), 1);

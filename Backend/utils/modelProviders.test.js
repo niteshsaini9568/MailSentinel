@@ -106,6 +106,11 @@ test('all three adapters use the selected model, sanitize errors and never fall 
         assert.equal(calls.at(-1).url, PROVIDERS[selected].url);
         assert.equal(calls.at(-1).options.headers.Authorization, 'Bearer private-test-key');
     }
+    // Groq's reasoning model needs room to think before a short answer.
+    await (await accountClient('owner@example.org')).chat.completions.create({ max_tokens: 30, messages: [] });
+    assert.equal(calls.at(-1).body.max_tokens, 1024);
+    assert.equal(calls.at(-1).body.reasoning_effort, 'low');
+    calls.pop();
     available = false;
     await assert.rejects(accountClient('owner@example.org'), /Add an API key/);
     assert.equal(calls.length, 3);

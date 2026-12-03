@@ -161,7 +161,7 @@ function AddLabelForm({ email, onCreated, onCancel, notify }: {
   const [name, setName]               = useState('')
   const [description, setDescription] = useState('')
   const [replyText, setReplyText]     = useState('')
-  const [autoReply, setAutoReply]     = useState(true)
+  const [autoReply, setAutoReply]     = useState(false)
   const [color, setColor]             = useState('#3b82f6')
   const [loading, setLoading]         = useState(false)
 
@@ -462,7 +462,7 @@ export default function DashboardPage() {
           <div className="dashboard-title"><div><p className="mono-label mb-2">YOUR RULES</p><h1>Make room for what matters.</h1><p>Describe a category, then choose a reply or a draft.</p></div><button className="button button-primary" onClick={() => setShowAddForm(!showAddForm)}><Plus size={16} />New label</button></div>
           {showAddForm && email && <AddLabelForm notify={addToast} email={email} onCreated={() => { setShowAddForm(false); loadLabels(); addToast('Label created') }} onCancel={() => setShowAddForm(false)} />}
           {loadingLabels ? <p role="status">Loading your labels...</p> : labels.length === 0 ? <div className="app-panel empty-state"><Tag size={32} strokeWidth={1} /><h3>Every inbox has its own priorities.</h3><p>Create a label for placement updates, sales enquiries, meeting requests, or anything else you want to organise.</p></div> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">{labels.map((label, index) => <LabelCard key={label.id} label={label} index={index} deleting={deletingId === label.id} onDelete={handleDeleteLabel} onToggleReply={handleToggleReply} />)}</div>}
-          <p className="text-sm text-muted-foreground leading-relaxed mt-6">Messages that do not match a custom category fall back to More Information. Deleting a rule removes it from MailSentinel; the Gmail label remains.</p>
+          <p className="text-sm text-muted-foreground leading-relaxed mt-6">Only mail that arrives after you connect is processed; existing inbox mail is never touched. Newsletters, no-reply senders and automated messages are skipped, and messages that match no label are logged as More Information without any reply or draft. Deleting a rule also deletes its Gmail label.</p>
         </>}
         {activeView === 'providers' && <ModelProviders notify={addToast} />}
         {activeView === 'settings' && <>

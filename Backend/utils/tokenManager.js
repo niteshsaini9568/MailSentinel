@@ -42,6 +42,10 @@ async function getValidAccessToken(email) {
             console.log(`✅ Token refreshed successfully for ${email}`);
         } catch (refreshErr) {
             console.error(`❌ Failed to refresh token for ${email}:`, refreshErr.message);
+            // Revoked/expired grant: stop polling this account until the user signs in again.
+            if (refreshErr.response?.data?.error === 'invalid_grant' || /invalid_grant/.test(refreshErr.message)) {
+                await User.updateOne({ email }, { $set: { isLoggedIn: false } });
+            }
             throw new Error(`Token refresh failed: ${refreshErr.message}`);
         }
     }
