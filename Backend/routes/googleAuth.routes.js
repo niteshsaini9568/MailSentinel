@@ -1,12 +1,10 @@
 const express = require("express");
-const nodemailer = require("nodemailer");
 const axios = require("axios");
-const { accountClient } = require("../utils/modelProviders");
-const { redisConnection } = require("../middlewares/redisMiddlewares");
 const User = require("../models/User.model");
-const { getValidAccessToken, createOAuthClient } = require("../utils/tokenManager");
+const { createOAuthClient } = require("../utils/tokenManager");
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { requireAccount } = require('../middlewares/auth');
+const { ensureWatch, stopWatch } = require('../utils/gmailWatch');
 
 require("dotenv").config();
 
@@ -89,11 +87,13 @@ googleRouter.get("/auth/google/callback", async (req, res) => {
             if (attempt.forceConsent) return authError(res, 'refresh');
             return res.redirect('/auth/google?reconnect=1');
         }
-        // The worker already checks message dates; a cutoff avoids scanning the inbox during login.
-        user.historySnapshotBefore = user.historySnapshotBefore || user.createdAt || new Date();
+        // Only mail that arrives after this sign-in is ever processed. Reset on every sign-in so
+        // a returning account never treats its backlog (or mail received while signed out) as new.
+        user.processMailAfter = new Date();
         user.hasSnapshotted = true;
         user.isLoggedIn = true;
         await user.save();
+        await ensureWatch(email, { force: true });
         stage = 'session';
         await new Promise((resolve, reject) => req.session.regenerate(err => err ? reject(err) : resolve()));
         req.session.email = email;
@@ -107,99 +107,15 @@ googleRouter.get("/auth/google/callback", async (req, res) => {
     }
 });
 
-// Helper function to send marketing/promotional email
-const sendMail = async (data) => {
-    try {
-        const token = await getValidAccessToken(data.from);
-        const transporter = nodemailer.createTransport({
-            service: "gmail",
-            port: 465,
-            secure: true,
-            auth: { user: process.env.SMTP_mail, pass: process.env.SMTP_pass }
-        });
-
-        let mailOptions = {
-            from: data.from,
-            to: data.to,
-            subject: data.subject || "Exciting Offer",
-            text: "",
-            html: ""
-        };
-
-        const emailPrompt = "Generate a mail to a user about an offer and company, around 200 words. Ask if interested, not interested, or want more info. Say 'Dear User'. Name: Prity Rastogi, Company: Reach-In Box.";
-        const client = await accountClient(data.from.toLowerCase());
-        const response = await client.chat.completions.create({
-            model: client.model,
-            temperature: 0.7,
-            messages: [{ role: "user", content: emailPrompt }],
-        });
-
-        const generatedText = response.choices[0].message.content;
-        mailOptions.html = `
-        <div style="background-color:#f5f5f5;padding:20px;border-radius:10px;text-align:center;font-family:Arial,sans-serif;">
-            <h2 style="color:#333;">Exciting Offer from Reach-In Box!</h2>
-            <p style="font-size:16px;color:#666;">Dear User,</p>
-            <p style="font-size:16px;color:#666;">${generatedText}</p>
-            <p style="font-size:16px;color:#666;">Best regards,<br/><strong>Prity Rastogi</strong><br/>Reach-In Box</p>
-        </div>`;
-
-        const output = await transporter.sendMail(mailOptions);
-        console.log(`📧 Marketing email sent from ${data.from} to ${data.to}`);
-        return output;
-    } catch (err) {
-        console.error("❌ sendMail failed:", err.message);
-        throw new Error("Sending Mail Failed: " + err.message);
-    }
-};
-
-// Get recent emails (Fix: corrected route path to include :email parameter)
-googleRouter.get("/all-mails/:email", requireAccount, async (req, res) => {
-    try {
-        const { email } = req.params;
-        const token = await getValidAccessToken(email);
-        const url = `https://gmail.googleapis.com/gmail/v1/users/${email}/messages?maxResults=50`;
-        const config = {
-            method: "GET",
-            url,
-            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
-        };
-        const response = await axios(config);
-        res.json(response.data);
-    } catch (error) {
-        console.error(`❌ get /all-mails failed for ${req.params.email}:`, error.message);
-        res.status(500).json({ error: error.message });
-    }
+googleRouter.get('/auth/session', requireAccount, async (req, res) => {
+    await ensureWatch(req.session.email); // renews the 7-day Gmail watch when it is close to expiry
+    res.json({ email: req.session.email, csrfToken: req.session.csrfToken });
 });
-
-// Check status of authenticated user (Verify existence and active session token)
-googleRouter.get("/auth/status/:email", requireAccount, async (req, res) => {
-    try {
-        const { email } = req.params;
-        const normalizedEmail = email.toLowerCase();
-        const user = await User.findOne({ email: normalizedEmail });
-        if (!user) {
-            return res.status(401).json({ authenticated: false, error: "User not found" });
-        }
-        if (!user.isLoggedIn) {
-            return res.status(401).json({ authenticated: false, error: "User not logged in" });
-        }
-        try {
-            await getValidAccessToken(normalizedEmail);
-            return res.status(200).json({ authenticated: true, email: normalizedEmail, csrfToken: req.session.csrfToken });
-        } catch (tokenErr) {
-            return res.status(401).json({ authenticated: false, error: tokenErr.message });
-        }
-    } catch (err) {
-        console.error("❌ Status check failed:", err.message);
-        res.status(500).json({ authenticated: false, error: err.message });
-    }
-});
-
-googleRouter.get('/auth/session', requireAccount, (req, res) => res.json({ email: req.session.email, csrfToken: req.session.csrfToken }));
 googleRouter.post('/auth/logout', requireAccount, async (req, res, next) => {
     try {
+        await stopWatch(req.session.email);
         await User.updateOne({ email: req.session.email }, { $set: { isLoggedIn: false } });
         req.session.destroy(err => err ? next(err) : res.clearCookie('mailsentinel.sid', { path: '/' }).json({ loggedOut: true }));
     } catch (err) { next(err); }
 });
-module.exports = { googleRouter, sendMail };
+module.exports = { googleRouter };

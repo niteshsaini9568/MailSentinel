@@ -52,18 +52,19 @@ labelsRouter.get("/:email", async (req, res) => {
 labelsRouter.post("/:email", async (req, res) => {
     try {
         const { email } = req.params;
-        const { name, description, color, autoReply, replyText } = req.body;
+        let { name, description, color, autoReply, replyText } = req.body;
 
-        if (!name || !description) {
-            return res.status(400).json({ error: "name and description are required" });
+        if (typeof name !== 'string' || !name.trim() || name.trim().length > 60 || typeof description !== 'string' || !description.trim() || description.length > 1000) {
+            return res.status(400).json({ error: "Name (max 60 characters) and description (max 1000) are required" });
         }
+        if (replyText !== undefined && (typeof replyText !== 'string' || replyText.length > 1000)) {
+            return res.status(400).json({ error: "Reply guidance must be at most 1000 characters" });
+        }
+        name = name.trim();
 
-        // Check if label already exists in DB
+        // Check if label already exists in DB (case-insensitive, no user input in a regex)
         const normalizedEmail = email.toLowerCase();
-        const exists = await CustomLabel.findOne({
-            userEmail: normalizedEmail,
-            name: { $regex: new RegExp(`^${name}$`, "i") }
-        });
+        const exists = await CustomLabel.findOne({ userEmail: normalizedEmail, name }).collation({ locale: 'en', strength: 2 });
         if (exists) {
             return res.status(400).json({ error: `Label "${name}" already exists` });
         }
@@ -159,8 +160,9 @@ Output ONLY the classification rule, nothing else. No preamble, no explanation.`
             name,
             description,
             enhancedPrompt,
-            color: color || "#2563eb",
-            autoReply: autoReply !== false,
+            color: GMAIL_COLOR_MAP[normalizedColor] ? normalizedColor : "#2563eb",
+            // Sending is opt-in: a rule saves drafts unless the user explicitly enables auto-reply.
+            autoReply: autoReply === true,
             replyText: replyText || "",
             gmailLabelId
         });
@@ -210,6 +212,7 @@ labelsRouter.patch("/:email/:labelId", async (req, res) => {
     try {
         const { email, labelId } = req.params;
         const { autoReply } = req.body;
+        if (typeof autoReply !== 'boolean') return res.status(400).json({ error: "autoReply must be true or false" });
 
         const label = await CustomLabel.findOneAndUpdate(
             { userEmail: email.toLowerCase(), _id: labelId },

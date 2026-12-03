@@ -2,10 +2,8 @@ const express = require('express');
 const axios = require('axios');
 const User = require('../models/User.model');
 const EmailLog = require('../models/EmailLog.model');
-const { redisConnection } = require('../middlewares/redisMiddlewares');
 const { getValidAccessToken } = require('../utils/tokenManager');
 const { assessEmail, validateSettings } = require('../utils/phishTrace');
-const { messageIdentity } = require('../utils/messageIdentity');
 const phishTraceRouter = express.Router();
 
 phishTraceRouter.get('/settings', async (req, res, next) => {
@@ -33,8 +31,8 @@ phishTraceRouter.post('/messages/:messageId/retry', async (req, res, next) => {
         if (!log) return res.status(404).json({ error: 'Processed message not found' });
         const user = await User.findOne({ email });
         if (!user?.phishTrace?.enabled) return res.status(409).json({ error: 'Enable PhishTrace in settings first' });
-        const permit = await redisConnection.set(`phishtrace-retry:${messageIdentity(email, 'account')}`, '1', 'EX', 60, 'NX');
-        if (!permit) return res.status(429).json({ error: 'Wait one minute between assessment retries' });
+        const permit = await User.updateOne({ email, $or: [{ phishTraceRetryAt: null }, { phishTraceRetryAt: { $lt: new Date(Date.now() - 60000) } }] }, { $set: { phishTraceRetryAt: new Date() } });
+        if (!permit.modifiedCount) return res.status(429).json({ error: 'Wait one minute between assessment retries' });
         const token = await getValidAccessToken(email);
         const { data } = await axios.get(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 });
         const phishTrace = await assessEmail(data, user.phishTrace, { account: email });

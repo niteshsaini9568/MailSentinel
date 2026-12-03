@@ -1,6 +1,6 @@
 const express = require("express");
 const mongoose = require("mongoose");
-const { redisConnection } = require("../middlewares/redisMiddlewares");
+const connectDB = require("../config/db");
 
 const healthRouter = express.Router();
 
@@ -14,13 +14,9 @@ const CHECK_TIMEOUT_MS = 3000;
 
 const describeState = () => ({
     mongo: MONGO_STATES[mongoose.connection.readyState] || "unknown",
-    // ioredis reports "connect" | "ready" | "reconnecting" | "close" | "end"
-    redis: redisConnection.status || "unknown",
 });
 
-// Redis is created with `maxRetriesPerRequest: null`, so a command issued while
-// the server is unreachable queues forever instead of failing. Every deep check
-// is therefore raced against a timer so the endpoint always answers.
+// Every deep check is raced against a timer so the endpoint always answers.
 const withTimeout = (promise, ms, label) => {
     let timer;
     const timeout = new Promise((_, reject) => {
@@ -30,11 +26,10 @@ const withTimeout = (promise, ms, label) => {
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-// Keep-alive ping — the endpoint a cron job hits so Render does not idle the
-// service. Deliberately cheap: no network calls, no DB queries, just in-memory
+// Keep-alive ping — the endpoint a uptime monitor hits. Deliberately cheap: no network calls, no DB queries, just in-memory
 // state, so hitting it every few minutes costs nothing. Always answers 200 as
-// long as the process is alive, so a flaky Mongo or Redis does not make the
-// cron look like a failure. Use /health/deep when you want dependencies
+// long as the process is alive, so a flaky Mongo does not make the
+// monitor look like a failure. Use /health/deep when you want dependencies
 // actually verified.
 healthRouter.get("/health", (req, res) => {
     res.set("Cache-Control", "no-store");
@@ -46,14 +41,14 @@ healthRouter.get("/health", (req, res) => {
     });
 });
 
-// Deep check — actually round-trips Mongo and Redis and answers 503 if either
-// is down. Meant for dashboards and debugging, not for the keep-alive cron.
+// Deep check — actually round-trips Mongo and answers 503 if it is down. Meant for dashboards and debugging, not for a keep-alive ping.
 healthRouter.get("/health/deep", async (req, res) => {
     res.set("Cache-Control", "no-store");
 
     const checks = {};
 
     try {
+        await withTimeout(connectDB(), CHECK_TIMEOUT_MS * 3, "Mongo connect");
         if (mongoose.connection.readyState !== 1) {
             throw new Error(`connection is ${MONGO_STATES[mongoose.connection.readyState] || "unknown"}`);
         }
@@ -61,13 +56,6 @@ healthRouter.get("/health/deep", async (req, res) => {
         checks.mongo = { ok: true };
     } catch (err) {
         checks.mongo = { ok: false, error: err.message };
-    }
-
-    try {
-        const pong = await withTimeout(redisConnection.ping(), CHECK_TIMEOUT_MS, "Redis");
-        checks.redis = { ok: pong === "PONG" };
-    } catch (err) {
-        checks.redis = { ok: false, error: err.message };
     }
 
     const healthy = Object.values(checks).every((c) => c.ok);

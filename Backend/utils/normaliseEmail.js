@@ -113,7 +113,9 @@ function normaliseEmail(message, account = '') {
         add('snippet', message.snippet);
     }
     const inputHash = createHash('sha256').update(JSON.stringify(sources)).digest('hex');
-    return { messageId: message.id, account: account.toLowerCase(), subject, fromHeader, from, replyTo,
+    // Threading metadata only: kept out of `sources` so it is never sent to a model.
+    const rfcMessageId = headers.find(h => String(h.name).toLowerCase() === 'message-id')?.value?.trim();
+    return { messageId: message.id, threadId: message.threadId, rfcMessageId: /^<[^<>\s]{1,900}>$/.test(rfcMessageId || '') ? rfcMessageId : null, account: account.toLowerCase(), subject, fromHeader, from, replyTo,
         sources, links, gaps: [...gaps], inputHash };
 }
 

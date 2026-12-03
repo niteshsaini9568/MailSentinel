@@ -17,8 +17,10 @@ router.put('/:provider', async (req, res, next) => {
     try {
         const email = req.session.email, provider = req.params.provider;
         if (!await User.exists({ email })) return res.status(404).json({ error: 'Account not found' });
+        const wasEnabled = (await providerStatus(email)).activeProvider;
         await ModelProvider.findOneAndUpdate({ email, provider }, { $set: { encryptedKey: encryptKey(apiKey.trim(), email, provider) } }, { upsert: true, runValidators: true });
-        await User.updateOne({ email }, { $set: { activeModelProvider: provider } });
+        // Switching AI processing on starts from now: mail that arrived while it was off is history.
+        await User.updateOne({ email }, { $set: { activeModelProvider: provider, ...(wasEnabled ? {} : { processMailAfter: new Date() }) } });
         res.json(await providerStatus(email));
     } catch (err) { next(err); }
 });

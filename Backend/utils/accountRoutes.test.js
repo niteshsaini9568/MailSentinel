@@ -3,9 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const session = require('express-session');
 process.env.GROQ_API_KEY = 'test-key-no-provider-requests';
-const redisPath = require.resolve('../middlewares/redisMiddlewares');
 let permit = true;
-require.cache[redisPath] = { id: redisPath, filename: redisPath, loaded: true, exports: { redisConnection: { set: async () => permit ? 'OK' : null } } };
 const axios = require('axios');
 const User = require('../models/User.model');
 const EmailLog = require('../models/EmailLog.model');
@@ -32,6 +30,7 @@ test('HTTP session, CSRF, account isolation, settings, retry and feedback', asyn
     }
     const queries = [];
     t.mock.method(User, 'findOne', async query => { queries.push(query); return { email: 'owner@example.org', isLoggedIn: true, accessToken: 'fixture-token', expiresAt: new Date(Date.now() + 3600000), phishTrace: { enabled: true, organisations: [] } }; });
+    t.mock.method(User, 'updateOne', async query => { queries.push(query); return { modifiedCount: permit ? 1 : 0 }; });
     t.mock.method(User, 'findOneAndUpdate', async (query, update) => { queries.push(query); return { phishTrace: update.$set.phishTrace }; });
     t.mock.method(EmailLog, 'findOne', async query => { queries.push(query); return query.messageId === 'known' ? { _id: 'old-log' } : null; });
     t.mock.method(EmailLog, 'updateOne', async query => { queries.push(query); return { matchedCount: 1 }; });
@@ -43,7 +42,6 @@ test('HTTP session, CSRF, account isolation, settings, retry and feedback', asyn
     assert.equal((await request('/api/phishtrace/settings', 'GET', undefined, true, false)).status, 401);
     assert.equal((await request('/api/labels/victim@example.org')).status, 403);
     assert.equal((await request('/api/labels/owner@example.org')).status, 200);
-    assert.equal((await request('/auth/status/victim@example.org')).status, 403);
     assert.equal((await request('/auth/session')).status, 200);
     const invalidState = await request('/auth/google/callback?code=test&state=forged');
     assert.equal(invalidState.status, 302);
